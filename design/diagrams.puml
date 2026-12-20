@@ -1,0 +1,163 @@
+Use case Diagram
+
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor White
+  BorderColor #14213d
+}
+
+actor Administrator as A
+actor Student as S
+
+rectangle "Online Voting System" {
+  usecase "Log in" as UC1
+  usecase "Manage students" as UC2
+  usecase "Manage candidates" as UC3
+  usecase "Manage election" as UC4
+  usecase "Manage QR codes" as UC5
+  usecase "View dashboard and results" as UC6
+  usecase "Scan QR code" as UC7
+  usecase "Cast vote" as UC8
+}
+
+A --> UC1
+A --> UC2
+A --> UC3
+A --> UC4
+A --> UC5
+A --> UC6
+S --> UC7
+S --> UC8
+@enduml
+
+Class Diagram
+
+@startuml
+class Admin {
+  +id: int
+  +username: string
+  +passwordHash: string
+  +login()
+}
+
+class Student {
+  +id: int
+  +studentId: string
+  +fullName: string
+  +email: string
+  +department: string
+}
+
+class Election {
+  +id: int
+  +title: string
+  +description: string
+  +startTime: datetime
+  +endTime: datetime
+  +status: string
+  +start()
+  +close()
+}
+
+class Candidate {
+  +id: int
+  +studentId: string
+  +fullName: string
+  +description: string
+  +imagePath: string
+}
+
+class VotingToken {
+  +id: int
+  +tokenHash: string
+  +isUsed: boolean
+  +createdAt: datetime
+  +markUsed()
+}
+
+class Vote {
+  +id: int
+  +createdAt: datetime
+}
+
+class QRGenerator {
+  +makeToken(): string
+  +hashToken(token): string
+  +makeVotingUrl(token): string
+  +saveQrImage(token, filename)
+}
+
+Election "1" -- "0..*" Candidate : has
+Election "1" -- "0..*" VotingToken : issues
+Election "1" -- "0..*" Vote : receives
+Student "1" -- "0..*" VotingToken : owns
+Candidate "1" -- "0..*" Vote : receives
+Candidate "0..*" -- "1" Student : is a
+QRGenerator ..> VotingToken : creates
+Admin ..> Election : manages
+Admin ..> Student : manages
+Admin ..> Candidate : manages
+@enduml
+
+Sequence Diagram
+
+@startuml
+actor Student
+participant "Phone Browser" as B
+participant "Flask Server" as F
+database "SQLite Database" as D
+
+Student -> B : Scan QR code
+B -> F : GET /vote/{token}
+F -> F : Hash the token (SHA-256)
+F -> D : Find token hash, election, status
+D --> F : Token record
+F -> F : Check unused, active, inside time window
+F --> B : Show candidate cards
+Student -> B : Select candidate and confirm
+B -> F : POST /vote/{token}/submit
+F -> D : BEGIN IMMEDIATE
+F -> D : Re-check token and candidate
+F -> D : UPDATE token SET is_used = 1 WHERE is_used = 0
+F -> D : INSERT anonymous vote
+F -> D : COMMIT
+D --> F : Success
+F --> B : Redirect to success page
+B --> Student : "Your vote has been successfully recorded!"
+@enduml
+
+Activity Diagram
+
+@startuml
+start
+:Student scans QR code;
+:Server hashes token and looks it up;
+if (Token exists?) then (no)
+  :Show "Invalid voting QR code";
+  stop
+endif
+if (Token already used?) then (yes)
+  :Show "This voting QR code has already been used";
+  stop
+endif
+if (Election active and inside time window?) then (no)
+  :Show "The election is currently closed";
+  stop
+endif
+:Show candidate cards;
+:Student selects one candidate;
+:Student confirms the vote;
+:Begin transaction and re-check token;
+if (Token still unused and candidate valid?) then (no)
+  :Roll back and show error;
+  stop
+else (yes)
+  :Mark token as used;
+  :Insert anonymous vote;
+  :Commit transaction;
+  :Show success page;
+endif
+stop
+@enduml
